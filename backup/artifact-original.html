@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop Todo</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay"]}</script>
+<style>
+  :root {
+    --bg: #111213;
+    --panel: #18191b;
+    --panel-2: #1e2022;
+    --line: #26282b;
+    --line-2: #303337;
+    --text: #e4e5e7;
+    --muted: #8b8f94;
+    --faint: #5b5f64;
+    --accent: #d6d8db;
+    --radius: 10px;
+    --danger: #d69a9a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); }
+  body {
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 14px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; }
+  ::-webkit-scrollbar { width: 6px; height: 0; }
+  ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
+
+  .app {
+    max-width: 420px; margin: 0 auto; min-height: 100vh;
+    padding: 18px 16px 28px; display: flex; flex-direction: column; gap: 14px;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 3px; gap: 2px;
+  }
+  .tab {
+    padding: 7px 0; border-radius: 7px; color: var(--muted);
+    font-size: 13px; transition: background .15s, color .15s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: var(--panel-2); color: var(--text); box-shadow: 0 0 0 1px var(--line-2) inset; }
+
+  /* Header */
+  .header { padding: 2px 2px 0; }
+  .period { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
+  .meta { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .progress { height: 3px; background: var(--line); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+  .progress > span { display: block; height: 100%; width: 0; background: var(--accent); opacity: .5; border-radius: 2px; transition: width .4s ease; }
+
+  /* Chips */
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .chip {
+    flex: none; display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px;
+    border: 1px solid var(--line); color: var(--muted); background: transparent;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .chip:hover { color: var(--text); border-color: var(--line-2); }
+  .chip.active { color: var(--text); background: var(--panel-2); border-color: var(--line-2); }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .chip .cnt { color: var(--faint); font-size: 11px; }
+  .chip.manage { color: var(--faint); }
+  .chip.manage.active { color: var(--text); }
+
+  /* Tag panel */
+  .tag-panel {
+    display: none; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 12px; gap: 10px; flex-direction: column;
+  }
+  .tag-panel.open { display: flex; }
+  .tag-panel h3 { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag-item { display: inline-flex; align-items: center; gap: 2px; }
+  .tag-item .x {
+    font-size: 12px; color: var(--faint); padding: 0 4px; border-radius: 4px; line-height: 18px;
+  }
+  .tag-item .x:hover { color: #d99; }
+  .tag-item .x.confirm { color: #e8a0a0; background: rgba(220,120,120,.12); }
+  .tag-add { display: flex; gap: 6px; align-items: center; }
+  .tag-add input { flex: 1; min-width: 0; }
+  .swatches { display: flex; gap: 5px; }
+  .swatch { width: 14px; height: 14px; border-radius: 50%; border: 2px solid transparent; }
+  .swatch.sel { border-color: var(--text); }
+
+  /* Inputs */
+  .field {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; outline: none; transition: border-color .15s;
+  }
+  .field:focus { border-color: var(--line-2); background: var(--panel-2); }
+  .field::placeholder { color: var(--faint); }
+  select.field {
+    appearance: none; -webkit-appearance: none; padding-right: 24px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%), linear-gradient(135deg, var(--faint) 50%, transparent 50%);
+    background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%;
+    background-size: 4px 4px; background-repeat: no-repeat;
+  }
+  select.field option { background: var(--panel); }
+  .btn {
+    padding: 8px 12px; border-radius: 8px; background: var(--panel-2);
+    border: 1px solid var(--line-2); color: var(--text); font-size: 13px; white-space: nowrap;
+  }
+  .btn:hover { background: #25282b; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--faint); font-size: 12px; padding: 4px 6px; }
+  .btn.ghost:hover { color: var(--text); }
+
+  .composer { display: flex; flex-direction: column; gap: 6px; }
+  .composer .row2 { display: flex; gap: 6px; }
+  .composer select { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+  input[type=time].field, input[type=date].field { font-size: 13px; color: var(--muted); padding-top: 7px; padding-bottom: 7px; min-width: 0; }
+  input.field.has-value { color: var(--text); }
+  input::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }
+  input::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+
+  /* List */
+  .list { list-style: none; display: flex; flex-direction: column; }
+  .item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 9px 6px; border-radius: 8px; position: relative;
+    transition: background .12s, opacity .18s, transform .18s;
+  }
+  .item:hover { background: var(--panel); }
+  .item.leaving { opacity: 0; transform: translateY(4px); }
+  .item[draggable="true"] { cursor: grab; }
+  .item.dragging { opacity: .3; }
+  .item.drop-before::before, .item.drop-after::after {
+    content: ''; position: absolute; left: 6px; right: 6px; height: 2px;
+    background: var(--muted); border-radius: 2px; pointer-events: none;
+  }
+  .item.drop-before::before { top: -1px; }
+  .item.drop-after::after { bottom: -1px; }
+
+  .due { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .due.soon { color: var(--text); }
+  .due.over { color: var(--danger); }
+  .item.done .due { color: var(--faint); }
+
+  .check { flex: none; margin-top: 2px; cursor: pointer; }
+  .check input { display: none; }
+  .box {
+    width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--faint);
+    display: grid; place-items: center; transition: background .15s, border-color .15s;
+  }
+  .box svg { width: 10px; height: 10px; opacity: 0; transition: opacity .15s; }
+  .check:hover .box { border-color: var(--muted); }
+  .check input:checked + .box { background: var(--muted); border-color: var(--muted); }
+  .check input:checked + .box svg { opacity: 1; }
+
+  .body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; cursor: default; user-select: none; }
+  .text { word-break: break-word; }
+  .text.marked {
+    /* soft, uneven ends like a highlighter pen stroke */
+    background: linear-gradient(100deg, var(--mark-soft) 0%, var(--mark) 3%, var(--mark) 94%, var(--mark-soft) 100%);
+    padding: 1px .28em 0; margin: 0 -.1em;
+    border-radius: 2px 6px 3px 7px / 7px 3px 6px 2px;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  }
+  .item.done .text.marked { background: transparent; }
+  .item.done .text { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--faint); }
+  .item.done .badge { opacity: .5; }
+  .carry { font-size: 10.5px; color: var(--faint); border: 1px dashed var(--line-2); border-radius: 4px; padding: 0 5px; }
+
+  .badge {
+    display: inline-flex; align-items: center; font-size: 11px; line-height: 18px;
+    padding: 0 7px; border-radius: 5px; border: 1px solid; white-space: nowrap;
+  }
+
+  .del {
+    flex: none; opacity: 0; color: var(--faint); width: 22px; height: 22px;
+    border-radius: 6px; display: grid; place-items: center; transition: opacity .12s, color .12s, background .12s;
+  }
+  .del svg { width: 12px; height: 12px; }
+  .item:hover .del { opacity: 1; }
+  .del:hover { color: #e3a3a3; background: rgba(220,120,120,.1); }
+  @media (hover: none) { .del { opacity: .6; } }
+
+  .edit { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .edit .edit-text { flex: 1 1 100%; min-width: 0; padding: 4px 8px; }
+  .edit select { flex: 1; min-width: 0; padding: 4px 22px 4px 8px; font-size: 12px; }
+  .edit input[type=date], .edit input[type=time] { flex: 1; padding: 3px 8px; font-size: 12px; }
+
+  /* Multi-day events: strip under the header bar */
+  .events { display: flex; flex-direction: column; gap: 1px; margin-top: 8px; }
+  .events:empty { display: none; }
+  .ev {
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px;
+    padding: 3px 4px; margin: 0 -4px; border-radius: 6px; cursor: default; user-select: none;
+  }
+  .ev:hover { background: var(--panel); }
+  .ev.ended { opacity: .45; }
+  .ev .ev-name { flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev .st { color: var(--muted); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ev .mini { flex: 1; min-width: 24px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .ev .mini > span { display: block; height: 100%; background: var(--muted); border-radius: 2px; }
+  .ev .del { width: 18px; height: 18px; }
+  .ev:hover .del { opacity: 1; }
+  .ev.editing { flex-wrap: wrap; background: var(--panel); padding: 6px; }
+  .ev.editing .field { padding: 4px 8px; font-size: 12px; }
+  .ev.editing .ev-text { flex: 1 1 100%; }
+  .ev.editing select, .ev.editing input[type=date] { flex: 1; min-width: 0; }
+  .ev.editing select { padding-right: 22px; }
+
+  .composer .row3 { display: none; align-items: center; gap: 6px; }
+  .composer.range .row3 { display: flex; }
+  .composer.range #newDue { display: none; }
+  .composer #newEnd, .composer .tilde-t { display: none; }
+  .composer.day:not(.range) #newEnd, .composer.day:not(.range) .tilde-t { display: inline-flex; align-self: center; }
+  /* today: category + buttons on one line, start ~ end on the next */
+  .composer.day:not(.range) .row2 { flex-wrap: wrap; }
+  .composer.day:not(.range) .row2 select { flex: 1 1 calc(100% - 132px); }
+  .composer.day:not(.range) #newDue, .composer.day:not(.range) #newEnd { order: 2; flex: 1 1 0; }
+  .composer.day:not(.range) .tilde-t { order: 2; }
+  .composer .row3 .field { flex: 1; }
+  .tilde { color: var(--faint); }
+  .btn.toggle { color: var(--muted); background: transparent; border-color: var(--line); }
+  .btn.toggle.on { color: var(--text); background: var(--panel-2); border-color: var(--muted); }
+
+  /* Timeline */
+  .timeline { display: flex; flex-direction: column; position: relative; }
+  .rail { position: absolute; top: 0; right: 0; bottom: 0; pointer-events: none; }
+  .span {
+    position: absolute; width: 15px; border-radius: 8px; pointer-events: auto; cursor: pointer;
+    overflow: hidden; writing-mode: vertical-rl; font-size: 10.5px; line-height: 15px;
+    padding: 6px 0; white-space: nowrap; text-overflow: ellipsis; user-select: none;
+    transition: filter .12s;
+  }
+  .span:hover { filter: brightness(1.3); }
+  .span.open-top { border-top-left-radius: 0; border-top-right-radius: 0; }
+  .span.open-bottom { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .span.block { border-radius: 4px; padding: 4px 0; font-size: 10px; }
+  .span.block.now { box-shadow: 0 0 0 1px currentColor inset; }
+  .slot { display: grid; grid-template-columns: 62px minmax(0, 1fr); }
+  .slot-label {
+    display: flex; flex-direction: column; align-items: flex-end; padding: 5px 10px 0 0;
+    font-size: 11px; line-height: 1.25; color: var(--faint); cursor: pointer; user-select: none;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .slot-label:hover { color: var(--muted); }
+  .sl-sub { font-size: 10px; opacity: .8; }
+  .slot-items {
+    list-style: none; position: relative; min-height: 30px; padding: 1px 0 1px 8px;
+    border-left: 1px solid var(--line); transition: background .12s;
+  }
+  .slot.past .slot-label { opacity: .45; }
+  .slot.past.overdue .slot-label, .slot.overdue .slot-label { color: var(--danger); opacity: .85; }
+  .slot.current .slot-label { color: var(--text); opacity: 1; }
+  .slot.current .slot-items { border-left-color: var(--muted); }
+  .slot.current .slot-items::before {
+    content: ''; position: absolute; left: -4px; top: 9px; width: 7px; height: 7px;
+    border-radius: 50%; background: var(--text); box-shadow: 0 0 0 3px var(--bg);
+  }
+  .slot.extra .slot-items { border-left-style: dashed; }
+  .slot.extra + .slot:not(.extra) { margin-top: 6px; }
+  .slot:not(.extra) + .slot.extra { margin-top: 6px; }
+  .slot-items:empty { cursor: pointer; }
+  .slot:hover .slot-items:empty::after {
+    content: '＋'; color: var(--faint); font-size: 12px; line-height: 24px; padding-left: 4px;
+  }
+  .slot-items.drop-slot { background: rgba(255,255,255,.035); border-left-color: var(--muted); }
+  .slot-items .item { padding: 5px 6px; }
+
+  .section-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 10px; padding: 8px 6px 4px; border-top: 1px solid var(--line);
+    color: var(--faint); font-size: 12px;
+  }
+  .empty { color: var(--faint); font-size: 13px; text-align: center; padding: 26px 0 18px; }
+
+  .foot { margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .sync { font-size: 11px; color: var(--faint); display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .sync::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+  .sync[data-state="synced"]::before { background: #8fc08a; }
+  .sync[data-state="saving"]::before, .sync[data-state="connecting"]::before { background: #d6b86a; }
+  .sync[data-state="error"]::before, .sync[data-state="full"]::before, .sync[data-state="slow"]::before, .sync[data-state="revoked"]::before { background: var(--danger); }
+  .foot-actions { display: inline-flex; gap: 2px; flex: none; }
+  .foot-actions .btn.ghost.on { color: var(--text); }
+  .hint { color: var(--faint); font-size: 11px; text-align: center; opacity: .7; }
+  @media (hover: none) { .hint { display: none; } }
+
+  .panel-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  #dataPanel textarea { resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-height: 70px; }
+  .panel-actions { display: flex; align-items: center; gap: 6px; }
+  .panel-msg { flex: 1; font-size: 12px; color: var(--muted); }
+
+  /* pinned desktop window (no title bar): a drag strip on top */
+  .drag-strip { display: none; }
+  body.pinned .drag-strip {
+    display: block; height: 14px; margin: -12px -16px 0; cursor: grab;
+    -webkit-app-region: drag; app-region: drag;
+    background: radial-gradient(circle, var(--line-2) 1.2px, transparent 1.6px) center / 8px 6px repeat-x;
+  }
+
+  @media (max-width: 600px) {
+    .field, select.field, input.field { font-size: 16px; }
+    .app { padding-top: 14px; }
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed; left: 50%; bottom: 18px; transform: translate(-50%, 20px);
+    background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 9px;
+    padding: 8px 8px 8px 14px; display: flex; gap: 10px; align-items: center;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="drag-strip" title="드래그해서 창 이동"></div>
+  <nav class="tabs" id="tabs"></nav>
+
+  <header class="header">
+    <div class="period" id="period"></div>
+    <div class="meta"><span id="metaLeft"></span><span id="metaRight"></span></div>
+    <div class="progress"><span id="bar"></span></div>
+    <div class="events" id="events"></div>
+  </header>
+
+  <div class="chips" id="chips"></div>
+
+  <section class="tag-panel" id="tagPanel">
+    <h3>카테고리 관리</h3>
+    <div class="tag-list" id="tagList"></div>
+    <div class="tag-add">
+      <input class="field" id="newTagName" placeholder="새 카테고리 이름" maxlength="16">
+      <div class="swatches" id="swatches"></div>
+      <button class="btn" id="addTagBtn">추가</button>
+    </div>
+  </section>
+
+  <div class="composer">
+    <input class="field text-in" id="newText" placeholder="할 일을 입력하고 Enter" autocomplete="off" maxlength="200">
+    <div class="row2">
+      <select class="field" id="newTag" title="카테고리"></select>
+      <input type="date" class="field" id="newDue" title="마감일 (선택)">
+      <span class="tilde tilde-t">~</span>
+      <input type="time" class="field" id="newEnd" title="끝 시각 (선택)">
+      <button class="btn toggle" id="rangeBtn" title="여러 날에 걸친 일정 추가">기간</button>
+      <button class="btn" id="addBtn">추가</button>
+    </div>
+    <div class="row3" id="rangeRow">
+      <input type="date" class="field" id="evStart" title="시작일">
+      <span class="tilde">~</span>
+      <input type="date" class="field" id="evEnd" title="종료일">
+    </div>
+  </div>
+
+  <div>
+    <div class="timeline" id="timeline"></div>
+    <div id="doneWrap"></div>
+  </div>
+
+  <section class="tag-panel" id="dataPanel">
+    <h3>백업 · 가져오기</h3>
+    <p class="panel-note" id="dataNote">백업을 누르면 모든 할 일·일정·카테고리가 텍스트로 복사돼요. 다른 곳에서 복사한 백업을 아래에 붙여넣고 가져오기를 누르면 지금 목록에 더해져요.</p>
+    <textarea class="field" id="dataText" rows="4" placeholder="백업 텍스트를 여기에 붙여넣기" spellcheck="false"></textarea>
+    <div class="panel-actions">
+      <span class="panel-msg" id="dataMsg"></span>
+      <button class="btn" id="exportBtn">백업 복사</button>
+      <button class="btn" id="importBtn">가져오기</button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="foot-row">
+      <span class="sync" id="syncStatus" data-state="local"></span>
+      <span class="foot-actions">
+        <button class="btn ghost" id="pinBtn" hidden>항상 위</button>
+        <button class="btn ghost" id="installBtn" hidden>데스크톱 앱으로 설치</button>
+        <button class="btn ghost" id="dataBtn">백업</button>
+      </span>
+    </div>
+    <div class="hint">더블클릭으로 수정 · 드래그로 순서 변경 · Alt+1~4 탭 전환</div>
+  </footer>
+</div>
+
+<div class="toast" id="toast"><span id="toastMsg"></span><button class="btn ghost" id="undoBtn">실행 취소</button></div>
+
+<script>
+(() => {
+  const KEY = 'desktop-todo-v1';
+  const SCOPES = [
+    { id: 'day',   label: 'today', rel: '오늘' },
+    { id: 'week',  label: 'week',  rel: '이번 주' },
+    { id: 'month', label: 'month', rel: '이번 달' },
+    { id: 'year',  label: 'year',  rel: '올해' },
+  ];
+  // red, yellow, green first, then calm extras for custom categories
+  const PALETTE = ['#d98b8b', '#d6b86a', '#8fc08a', '#8fa3bf', '#a89bc6', '#86b3ad', '#b98fa2', '#9a9ea3'];
+  const PRESETS = [['중요', 0, 'tag-important'], ['공부', 1, 'tag-study'], ['일정', 2, 'tag-schedule']];
+  const OLD_PRESETS = ['운영체제', '알고리즘', '인공지능', '마이크로프로세서', '연구실', '개인'];
+  const OLD_COLOR_MAP = [3, 2, 1, 6, 5, 4, 6, 7];   // v1 palette index → current index
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const CHECK_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>';
+  const X_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
+
+  const $ = id => document.getElementById(id);
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  /* ---------- state ---------- */
+  function defaults() {
+    return {
+      tasks: [],
+      tags: PRESETS.map(([name, color, id]) => ({ id, name, color })),
+      events: [],
+      tab: 'day', filter: 'all', lastTag: '', tagsV: 2,
+    };
+  }
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && Array.isArray(s.tasks) && Array.isArray(s.tags)) {
+        s.tasks.forEach(t => {
+          if (typeof t.order !== 'number') t.order = t.createdAt || Date.now();
+          if (typeof t.due !== 'string') t.due = '';
+          if (typeof t.time !== 'string') t.time = '';
+        });
+        if (s.tagsV !== 2) migrateTags(s);
+        if (!Array.isArray(s.events)) s.events = [];
+        return Object.assign(defaults(), s);
+      }
+    } catch (e) {}
+    return defaults();
+  }
+  // v1 → v2: drop the old subject presets, add 중요/공부/일정, keep any custom categories
+  function migrateTags(s) {
+    const removed = new Set(s.tags.filter(t => OLD_PRESETS.includes(t.name)).map(t => t.id));
+    const kept = s.tags.filter(t => !removed.has(t.id))
+      .map(t => ({ ...t, color: OLD_COLOR_MAP[t.color] ?? t.color }));
+    const fresh = PRESETS.filter(([n]) => !kept.some(t => t.name === n))
+      .map(([name, color, id]) => ({ id: s.tags.some(t => t.id === id) ? uid() : id, name, color }));
+    s.tags = [...fresh, ...kept];
+    s.tasks.forEach(t => { if (removed.has(t.tagId)) t.tagId = ''; });
+    if (removed.has(s.filter)) s.filter = 'all';
+    if (removed.has(s.lastTag)) s.lastTag = '';
+    s.tagsV = 2;
+  }
+  /* ---------- storage ----------
+   * cloud: inside Claude (artifact), data lives in the viewer's private db subtree and syncs
+   *        across devices — one doc per task / event, plus a meta doc for categories.
+   * local: opened as a plain file (or signed out), data stays in this browser's localStorage.
+   * Tab / filter / last category are per-device conveniences kept in localStorage either way. */
+  const UI_KEY = 'desktop-todo-ui';
+  const UI_FIELDS = ['tab', 'filter', 'lastTag'];
+  let mode = (window.claude && typeof window.claude.use === 'function') ? 'connecting' : 'local';
+  let ui = {};
+  try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch (e) {}
+  const saveUI = () => {
+    UI_FIELDS.forEach(k => { ui[k] = state[k]; });
+    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) {}
+  };
+  const normTask = t => {
+    if (typeof t.order !== 'number') t.order = t.createdAt || Date.now();
+    if (typeof t.due !== 'string') t.due = '';
+    if (typeof t.time !== 'string') t.time = '';
+    if (typeof t.endTime !== 'string') t.endTime = '';
+    if (typeof t.tagId !== 'string') t.tagId = '';
+    return t;
+  };
+
+  function save() {
+    saveUI();
+    if (mode === 'local') {
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    } else {
+      scheduleSync();
+    }
+  }
+
+  let state = mode === 'local' ? load() : defaults();
+  UI_FIELDS.forEach(k => { if (typeof ui[k] === 'string') state[k] = ui[k]; });
+
+  // --- cloud sync
+  const cloud = { db: null, base: null, cols: {}, synced: { tasks: {}, events: {}, meta: null }, pending: new Set(), ready: false, timer: null };
+  const metaBody = () => ({ tags: state.tags, tagsV: state.tagsV });
+
+  async function startCloud() {
+    try {
+      const db = await window.claude.use('db');
+      const user = db && await window.claude.use('user');
+      const id = user && await user.id();
+      if (!db || !id) return fallbackLocal('로그인하면 기기 간 동기화돼요 · 지금은 이 기기에만 저장');
+      cloud.db = db;
+      cloud.base = db.doc(`data/users/${id}/todo`);
+      cloud.cols.tasks = cloud.base.collection('tasks');
+      cloud.cols.events = cloud.base.collection('events');
+    } catch (e) {
+      return fallbackLocal('동기화를 시작하지 못했어요 · 지금은 이 기기에만 저장');
+    }
+    setStatus('connecting');
+    const firstSeen = { meta: false, tasks: false, events: false };
+    const loadTimer = setTimeout(() => { if (!cloud.ready) setStatus('slow'); }, 10000);
+    const markSeen = (k, snap) => {
+      if (snap.metadata.fromCache) return;
+      firstSeen[k] = true;
+      if (!cloud.ready && firstSeen.meta && firstSeen.tasks && firstSeen.events) {
+        cloud.ready = true;
+        clearTimeout(loadTimer);
+        mode = 'cloud';
+        setStatus('synced');
+        syncNow();   // push anything made while connecting (and the meta doc on first use)
+      }
+    };
+    const onErr = e => { clearTimeout(loadTimer); setStatus(e && e.code === 'revoked' ? 'revoked' : 'error'); };
+
+    cloud.base.onSnapshot(snap => {
+      if (snap.exists && !cloud.pending.has('meta')) {
+        const d = snap.data();
+        if (Array.isArray(d.tags)) {
+          const next = { tags: JSON.parse(JSON.stringify(d.tags)), tagsV: d.tagsV };
+          cloud.synced.meta = JSON.stringify(next);
+          if (JSON.stringify(next) !== JSON.stringify(metaBody())) { Object.assign(state, next); scheduleRender(); }
+        }
+      }
+      markSeen('meta', snap);
+    }, onErr);
+
+    ['tasks', 'events'].forEach(kind => {
+      cloud.cols[kind].onSnapshot(snap => {
+        let changed = false;
+        snap.docChanges().forEach(ch => {
+          const id = ch.doc.id, key = kind + '/' + id;
+          if (ch.type === 'removed') {
+            delete cloud.synced[kind][id];
+            if (cloud.pending.has(key)) return;
+            const before = state[kind].length;
+            state[kind] = state[kind].filter(x => x.id !== id);
+            changed = changed || before !== state[kind].length;
+            return;
+          }
+          const body = ch.doc.data();
+          const json = JSON.stringify(body);
+          cloud.synced[kind][id] = json;
+          if (cloud.pending.has(key)) return;
+          const i = state[kind].findIndex(x => x.id === id);
+          if (i >= 0 && JSON.stringify(state[kind][i]) === json) return;
+          const item = JSON.parse(json);
+          item.id = id;
+          if (kind === 'tasks') normTask(item);
+          if (i >= 0) state[kind][i] = item; else state[kind].push(item);
+          changed = true;
+        });
+        if (changed) scheduleRender();
+        markSeen(kind, snap);
+      }, onErr);
+    });
+  }
+
+  function fallbackLocal(msg) {
+    mode = 'local';
+    const local = load();
+    // keep anything typed while we were trying to connect
+    local.tasks.push(...state.tasks.filter(t => !local.tasks.some(k => k.id === t.id)));
+    local.events.push(...state.events.filter(e => !local.events.some(k => k.id === e.id)));
+    state = Object.assign(local, { tab: state.tab, filter: state.filter, lastTag: state.lastTag });
+    save();
+    setStatus('local', msg);
+    render();
+  }
+
+  function scheduleSync() {
+    if (mode !== 'cloud' && mode !== 'connecting') return;
+    clearTimeout(cloud.timer);
+    cloud.timer = setTimeout(syncNow, 300);
+  }
+
+  // Compare state with what the store last confirmed and write only the documents that changed.
+  function syncNow() {
+    if (!cloud.ready) return;
+    ['tasks', 'events'].forEach(kind => {
+      const seen = new Set();
+      state[kind].forEach(item => {
+        seen.add(item.id);
+        const json = JSON.stringify(item);
+        if (cloud.synced[kind][item.id] !== json) {
+          cloud.synced[kind][item.id] = json;
+          queueWrite(kind + '/' + item.id, () => cloud.cols[kind].doc(item.id).set(JSON.parse(json)));
+        }
+      });
+      Object.keys(cloud.synced[kind]).forEach(id => {
+        if (!seen.has(id)) {
+          delete cloud.synced[kind][id];
+          queueWrite(kind + '/' + id, () => cloud.cols[kind].doc(id).delete());
+        }
+      });
+    });
+    const meta = JSON.stringify(metaBody());
+    if (cloud.synced.meta !== meta) {
+      cloud.synced.meta = meta;
+      queueWrite('meta', () => cloud.base.set(JSON.parse(meta)));
+    }
+  }
+
+  // One write at a time per document; retry once on a transient failure.
+  const lastWrite = {};
+  function queueWrite(key, fn) {
+    cloud.pending.add(key);
+    setStatus('saving');
+    const run = () => fn().catch(e => {
+      if (e && e.code === 'unavailable') return new Promise(r => setTimeout(r, 600 + Math.random() * 900)).then(fn);
+      throw e;
+    });
+    const p = (lastWrite[key] || Promise.resolve()).catch(() => {}).then(run);
+    lastWrite[key] = p;
+    p.catch(e => {
+      // forget the optimistic mark so the next change retries this document
+      const [kind, id] = key.split('/');
+      if (id) delete cloud.synced[kind][id]; else cloud.synced.meta = null;
+      setStatus(e && e.code === 'quota_exceeded' ? 'full' : 'error');
+    }).finally(() => {
+      if (lastWrite[key] === p) { delete lastWrite[key]; cloud.pending.delete(key); }
+      if (!cloud.pending.size && status.state === 'saving') setStatus('synced');
+    });
+  }
+
+  let renderQueued = false;
+  function scheduleRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(function go() {
+      // don't yank an open editor or a drag out from under the person
+      if (editingId || editingEventId || dragId) { setTimeout(() => requestAnimationFrame(go), 400); return; }
+      renderQueued = false;
+      render();
+    });
+  }
+
+  // --- sync status line in the footer
+  const status = { state: mode === 'local' ? 'local' : 'connecting', msg: '' };
+  const STATUS_TEXT = {
+    connecting: '동기화 연결 중…',
+    slow: '서버에 아직 연결하지 못했어요 · 연결되면 저장돼요',
+    saving: '저장 중…',
+    synced: '동기화됨 · 휴대폰에서도 같은 링크로 열려요',
+    local: '이 기기에만 저장돼요',
+    error: '저장하지 못한 변경이 있어요 · 다음 변경 때 다시 시도해요',
+    full: '저장 공간이 가득 찼어요 · 완료 항목을 정리해 주세요',
+    revoked: '접근 권한이 바뀌어 더 저장할 수 없어요',
+  };
+  function setStatus(st, msg) {
+    status.state = st; status.msg = msg || '';
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    el.textContent = status.msg || STATUS_TEXT[st] || '';
+    el.dataset.state = st;
+  }
+  let panelOpen = false;
+  let newTagColor = 0;
+  let editingId = null;
+  let pendingTagDelete = null;
+
+  /* ---------- dates ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  function monday(d) { const x = startOfDay(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+  // The day runs 06:00 → 06:00, so all period math uses "logical now" = real time minus 6 hours.
+  const DAY_START = 6;
+  const lnow = () => new Date(Date.now() - DAY_START * 3600000);
+
+  function periodKey(scope, d = lnow()) {
+    switch (scope) {
+      case 'day':   return ymd(d);
+      case 'week':  return ymd(monday(d));
+      case 'month': return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+      default:      return String(d.getFullYear());
+    }
+  }
+  function periodEnd(scope, d = lnow()) {
+    if (scope === 'day') return startOfDay(d);
+    if (scope === 'week') { const m = monday(d); m.setDate(m.getDate() + 6); return m; }
+    if (scope === 'month') return new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    return new Date(d.getFullYear(), 11, 31);
+  }
+  function periodLabel(scope, d = lnow()) {
+    const y = d.getFullYear(), m = d.getMonth() + 1;
+    if (scope === 'day') return `${y}년 ${m}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
+    if (scope === 'week') {
+      const s = monday(d), e = periodEnd('week', d);
+      const fmt = (x, withYear) => `${withYear ? x.getFullYear() + '년 ' : ''}${x.getMonth() + 1}월 ${x.getDate()}일 (${WD[x.getDay()]})`;
+      const cross = s.getFullYear() !== e.getFullYear();
+      return `${fmt(s, cross)} – ${fmt(e, cross)}`;
+    }
+    if (scope === 'month') return `${y}년 ${m}월`;
+    return `${y}년`;
+  }
+  function daysLeft(scope) {
+    const today = startOfDay(lnow());
+    return Math.round((periodEnd(scope) - today) / 86400000);
+  }
+  // [start, end) of the current period, for the remaining-time bar
+  function periodBounds(scope, d = lnow()) {
+    const y = d.getFullYear(), m = d.getMonth();
+    if (scope === 'day') { const s = startOfDay(d); return [s, new Date(y, m, d.getDate() + 1)]; }
+    if (scope === 'week') { const s = monday(d); return [s, new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7)]; }
+    if (scope === 'month') return [new Date(y, m, 1), new Date(y, m + 1, 1)];
+    return [new Date(y, 0, 1), new Date(y + 1, 0, 1)];
+  }
+
+  function dueInfo(due) {
+    if (!due) return null;
+    const [y, m, d] = due.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const diff = Math.round((dt - startOfDay(lnow())) / 86400000);
+    let text, cls = '';
+    if (diff < 0) { text = `D+${-diff}`; cls = 'over'; }
+    else if (diff === 0) { text = '오늘'; cls = 'soon'; }
+    else if (diff === 1) { text = '내일'; cls = 'soon'; }
+    else if (diff <= 7) text = `D-${diff}`;
+    else text = `${m}/${d}`;
+    return { text, cls, title: `마감 ${y}년 ${m}월 ${d}일 (${WD[dt.getDay()]})` };
+  }
+
+  /* ---------- helpers ---------- */
+  const tagById = id => state.tags.find(t => t.id === id);
+  function badge(tag) {
+    const el = document.createElement('span');
+    el.className = 'badge';
+    const c = PALETTE[tag.color % PALETTE.length];
+    el.style.color = c;
+    el.style.background = c + '1a';
+    el.style.borderColor = c + '38';
+    el.textContent = tag.name;
+    return el;
+  }
+  function fillTagSelect(sel, value) {
+    sel.innerHTML = '';
+    const none = new Option('카테고리 없음', '');
+    sel.add(none);
+    state.tags.forEach(t => sel.add(new Option(t.name, t.id)));
+    sel.value = tagById(value) ? value : '';
+  }
+
+  // Tasks belonging to the current tab: this period, plus unfinished items carried over from earlier periods.
+  function scopeTasks(scope = state.tab) {
+    const cur = periodKey(scope);
+    return state.tasks.filter(t => t.scope === scope && (t.period === cur || (t.period < cur && !t.done)));
+  }
+
+  /* ---------- ordering: due date first, then manual drag order ---------- */
+  // today-tab tasks sort by time on the 06→06 clock; other tabs by due date. No date/time sorts last.
+  const logicalHour = time => (Number(time.slice(0, 2)) - DAY_START + 24) % 24;
+  // minutes since 06:00 on the today timeline (0 … 1439)
+  const lmin = time => logicalHour(time) * 60 + Number(time.slice(3, 5));
+  const fromLmin = m => { m = Math.max(0, Math.min(1439, m)); return `${pad((Math.floor(m / 60) + DAY_START) % 24)}:${pad(m % 60)}`; };
+  // keep end after start on the 06→06 clock; drop an end equal to the start
+  function normEnd(t) {
+    if (!t.time || !t.endTime) { if (!t.time) t.endTime = ''; return; }
+    let a = lmin(t.time), b = lmin(t.endTime);
+    if (b === a) { t.endTime = ''; return; }
+    if (b < a) { t.time = fromLmin(b); t.endTime = fromLmin(a); }
+  }
+  const dueVal = t => t.scope === 'day'
+    ? (t.time ? pad(logicalHour(t.time)) + t.time.slice(2) : '99')
+    : (t.due || '9999-12-31');
+  const byOrder = (a, b) => a.order - b.order;
+  function orderAt(list, i) {
+    const prev = list[i - 1], next = list[i];
+    if (!prev && !next) return Date.now();
+    if (!prev) return next.order - 1;
+    if (!next) return prev.order + 1;
+    return (prev.order + next.order) / 2;
+  }
+  // Put a task right before the first open item whose due date is later than its own
+  function placeByDue(task) {
+    const list = scopeTasks(task.scope).filter(t => !t.done && t.id !== task.id).sort(byOrder);
+    let i = list.findIndex(t => dueVal(t) > dueVal(task));
+    if (i === -1) i = list.length;
+    task.order = orderAt(list, i);
+  }
+
+  /* ---------- timeline slots ---------- */
+  // Each slot: { key, main, sub, current, past, match(task), assign(task) }
+  function buildSlots(scope) {
+    const now = lnow();
+    const today = startOfDay(now);
+    const slots = [];
+    const md = d => `${d.getMonth() + 1}/${d.getDate()}`;
+
+    if (scope === 'day') {
+      const h = now.getHours();
+      for (let i = 0; i < 24; i++) {
+        const hh = pad((i + DAY_START) % 24);
+        slots.push({
+          key: 'h' + i, main: `${hh}:00`, sub: '',
+          current: i === h, past: i < h,
+          match: t => !!t.time && logicalHour(t.time) === i,
+          assign: t => {
+            if (t.time && logicalHour(t.time) === i) return;
+            const dur = t.time && t.endTime ? lmin(t.endTime) - lmin(t.time) : 0;
+            t.time = `${hh}:00`;
+            if (dur > 0) t.endTime = fromLmin(i * 60 + Math.min(dur, 1439 - i * 60));
+          },
+        });
+      }
+      return { slots, range: null };
+    }
+
+    const inRange = (t, s, e) => !!t.due && t.due >= ymd(s) && t.due <= ymd(e);
+    const setDue = (t, s, e, target) => { if (!inRange(t, s, e)) t.due = ymd(target); };
+    let first, last;
+
+    if (scope === 'week') {
+      first = monday(now);
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+        slots.push({
+          key: 'd' + i, main: WD[d.getDay()], sub: md(d),
+          current: +d === +today, past: d < today,
+          range: [ymd(d), ymd(d)],
+          match: t => t.due === ymd(d),
+          assign: t => setDue(t, d, d, d),
+        });
+        last = d;
+      }
+    } else if (scope === 'month') {
+      const y = now.getFullYear(), m = now.getMonth();
+      const mStart = new Date(y, m, 1), mEnd = new Date(y, m + 1, 0);
+      first = mStart; last = mEnd;
+      let w = monday(mStart), n = 1;
+      while (w <= mEnd) {
+        const s = w < mStart ? mStart : new Date(w);
+        const e0 = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 6);
+        const e = e0 > mEnd ? mEnd : e0;
+        slots.push({
+          key: 'w' + n, main: `${n}주차`, sub: s.getDate() === e.getDate() ? md(s) : `${md(s)}–${e.getDate()}`,
+          current: today >= s && today <= e, past: e < today,
+          range: [ymd(s), ymd(e)],
+          match: t => inRange(t, s, e),
+          assign: t => setDue(t, s, e, e),
+        });
+        w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7); n++;
+      }
+    } else {
+      const y = now.getFullYear();
+      first = new Date(y, 0, 1); last = new Date(y, 11, 31);
+      for (let i = 0; i < 12; i++) {
+        const s = new Date(y, i, 1), e = new Date(y, i + 1, 0);
+        slots.push({
+          key: 'm' + i, main: `${i + 1}월`, sub: '',
+          current: i === now.getMonth(), past: i < now.getMonth(),
+          range: [ymd(s), ymd(e)],
+          match: t => inRange(t, s, e),
+          assign: t => setDue(t, s, e, e),
+        });
+      }
+    }
+    return { slots, range: [ymd(first), ymd(last)] };
+  }
+
+  // Groups shown top to bottom: 메모 · 지난 마감 · slots… · 이후
+  function buildGroups(scope, tasks) {
+    const { slots, range } = buildSlots(scope);
+    const none = {
+      key: 'none', main: '메모', sub: '', extra: true, always: true,
+      match: t => scope === 'day' ? !t.time : !t.due,
+      assign: t => { if (scope === 'day') { t.time = ''; t.endTime = ''; } else t.due = ''; },
+    };
+    const groups = [none];
+    if (range) {
+      groups.push({ key: 'before', main: '지난', sub: '마감', extra: true, overdue: true, match: t => !!t.due && t.due < range[0], assign: () => {} });
+    }
+    groups.push(...slots);
+    if (range) {
+      groups.push({ key: 'after', main: '이후', sub: '', extra: true, match: t => !!t.due && t.due > range[1], assign: () => {} });
+    }
+    const placed = new Set();
+    groups.forEach(g => {
+      g.items = tasks.filter(t => !placed.has(t.id) && g.match(t));
+      g.items.forEach(t => placed.add(t.id));
+    });
+    return groups;
+  }
+
+  /* ---------- render ---------- */
+  function renderTabs() {
+    const wrap = $('tabs');
+    wrap.innerHTML = '';
+    SCOPES.forEach(s => {
+      const b = document.createElement('button');
+      b.className = 'tab' + (state.tab === s.id ? ' active' : '');
+      b.textContent = s.label;
+      b.onclick = () => { state.tab = s.id; editingId = null; save(); render(); };
+      wrap.appendChild(b);
+    });
+  }
+
+  function renderHeader(all) {
+    const scope = SCOPES.find(s => s.id === state.tab);
+    const now = lnow();
+    $('period').textContent = periodLabel(state.tab, now);
+    const done = all.filter(t => t.done).length;
+
+    let leftText;
+    const [s, e] = periodBounds(state.tab, now);
+    if (state.tab === 'day') {
+      const mins = Math.ceil((e - now) / 60000);
+      leftText = mins >= 60 ? `${Math.ceil(mins / 60)}시간 남음` : `${mins}분 남음`;
+    } else {
+      const left = daysLeft(state.tab);
+      leftText = left === 0 ? '마지막 날' : `${left}일 남음`;
+    }
+    $('metaLeft').textContent = `${scope.rel} · ${leftText}`;
+    $('metaRight').textContent = all.length ? `${done} / ${all.length} 완료` : '';
+
+    const remain = Math.max(0, Math.min(1, (e - now) / (e - s)));
+    $('bar').style.width = (remain * 100).toFixed(1) + '%';
+    $('bar').parentElement.title = `남은 기간 ${Math.round(remain * 100)}%`;
+  }
+
+  function renderChips(all) {
+    const wrap = $('chips');
+    wrap.innerHTML = '';
+    if (state.filter !== 'all' && !tagById(state.filter)) state.filter = 'all';
+
+    const mk = (label, active, onClick, opts = {}) => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (active ? ' active' : '') + (opts.cls ? ' ' + opts.cls : '');
+      if (opts.color) { const d = document.createElement('span'); d.className = 'dot'; d.style.background = opts.color; b.appendChild(d); }
+      b.appendChild(document.createTextNode(label));
+      if (opts.count) { const c = document.createElement('span'); c.className = 'cnt'; c.textContent = opts.count; b.appendChild(c); }
+      b.onclick = onClick;
+      wrap.appendChild(b);
+    };
+    const openCount = tagId => all.filter(t => !t.done && (tagId === 'all' || t.tagId === tagId)).length;
+
+    mk('전체', state.filter === 'all', () => setFilter('all'), { count: openCount('all') || '' });
+    state.tags.forEach(t => mk(t.name, state.filter === t.id, () => setFilter(t.id), {
+      color: PALETTE[t.color % PALETTE.length], count: openCount(t.id) || '',
+    }));
+    mk('＋ 카테고리', panelOpen, () => { panelOpen = !panelOpen; pendingTagDelete = null; render(); if (panelOpen) $('newTagName').focus(); }, { cls: 'manage' });
+  }
+  function setFilter(f) { state.filter = state.filter === f && f !== 'all' ? 'all' : f; save(); render(); }
+
+  function renderTagPanel() {
+    $('tagPanel').classList.toggle('open', panelOpen);
+    if (!panelOpen) return;
+    const list = $('tagList');
+    list.innerHTML = '';
+    state.tags.forEach(t => {
+      const item = document.createElement('span');
+      item.className = 'tag-item';
+      item.appendChild(badge(t));
+      const x = document.createElement('button');
+      const confirm = pendingTagDelete === t.id;
+      x.className = 'x' + (confirm ? ' confirm' : '');
+      const used = state.tasks.filter(k => k.tagId === t.id).length;
+      x.textContent = confirm ? (used ? `삭제? (${used}개 항목)` : '삭제?') : '×';
+      x.title = '카테고리 삭제';
+      x.onclick = () => {
+        if (pendingTagDelete !== t.id) { pendingTagDelete = t.id; renderTagPanel(); return; }
+        state.tags = state.tags.filter(k => k.id !== t.id);
+        state.tasks.forEach(k => { if (k.tagId === t.id) k.tagId = ''; });
+        if (state.lastTag === t.id) state.lastTag = '';
+        pendingTagDelete = null;
+        save(); render();
+      };
+      item.appendChild(x);
+      list.appendChild(item);
+    });
+    if (!state.tags.length) list.innerHTML = '<span style="color:var(--faint);font-size:12px">등록된 카테고리가 없어요</span>';
+
+    const sw = $('swatches');
+    sw.innerHTML = '';
+    PALETTE.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.className = 'swatch' + (i === newTagColor ? ' sel' : '');
+      b.style.background = c;
+      b.onclick = () => { newTagColor = i; renderTagPanel(); };
+      sw.appendChild(b);
+    });
+  }
+
+  function renderItem(t) {
+    const cur = periodKey(state.tab);
+    const li = document.createElement('li');
+    li.className = 'item' + (t.done ? ' done' : '');
+    li.dataset.id = t.id;
+
+    const label = document.createElement('label');
+    label.className = 'check';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = t.done;
+    const box = document.createElement('span');
+    box.className = 'box'; box.innerHTML = CHECK_SVG;
+    label.append(cb, box);
+    cb.onchange = () => toggle(t.id, li);
+    li.appendChild(label);
+
+    if (editingId === t.id) {
+      li.appendChild(editor(t));
+    } else {
+      const body = document.createElement('div');
+      body.className = 'body';
+      const text = document.createElement('span');
+      text.className = 'text'; text.textContent = t.text;
+      body.appendChild(text);
+      const tag = tagById(t.tagId);
+      if (tag) {
+        // category = soft highlighter stroke behind the text, in the category's color
+        text.classList.add('marked');
+        const c = PALETTE[tag.color % PALETTE.length];
+        text.style.setProperty('--mark', c + '40');
+        text.style.setProperty('--mark-soft', c + '14');
+        text.title = tag.name;
+      }
+      if (t.scope === 'day' && t.time && (t.endTime || !t.time.endsWith(':00'))) {
+        const d = document.createElement('span');
+        d.className = 'due'; d.textContent = t.endTime ? `${t.time}–${t.endTime}` : t.time;
+        body.appendChild(d);
+      }
+      const di = t.scope === 'day' ? null : dueInfo(t.due);
+      if (di) {
+        const d = document.createElement('span');
+        d.className = 'due ' + (t.done ? '' : di.cls);
+        d.textContent = di.text; d.title = di.title;
+        body.appendChild(d);
+      }
+      if (t.period < cur && !t.done) {
+        const c = document.createElement('span');
+        c.className = 'carry'; c.textContent = '이월'; c.title = '이전 기간에서 넘어온 할 일';
+        body.appendChild(c);
+      }
+      body.ondblclick = () => { editingId = t.id; renderLists(); };
+      li.appendChild(body);
+    }
+
+    const del = document.createElement('button');
+    del.className = 'del'; del.title = '삭제'; del.innerHTML = X_SVG;
+    del.onclick = () => removeTasks([t.id], '할 일을 삭제했어요');
+    li.appendChild(del);
+
+    if (!t.done && editingId !== t.id) attachDrag(li, t);
+    return li;
+  }
+
+  /* ---------- drag to reorder / move between timeline slots (open items only) ---------- */
+  let dragId = null;
+  let currentGroups = [];
+  const clearDropMarks = () => document.querySelectorAll('.drop-before, .drop-after, .drop-slot')
+    .forEach(el => el.classList.remove('drop-before', 'drop-after', 'drop-slot'));
+
+  function attachDrag(li, t) {
+    li.draggable = true;
+    li.addEventListener('dragstart', e => {
+      dragId = t.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', t.id);
+      requestAnimationFrame(() => li.classList.add('dragging'));
+    });
+    li.addEventListener('dragend', () => { dragId = null; li.classList.remove('dragging'); clearDropMarks(); });
+    li.addEventListener('dragover', e => {
+      if (!dragId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (dragId === t.id) { clearDropMarks(); return; }
+      e.dataTransfer.dropEffect = 'move';
+      const r = li.getBoundingClientRect();
+      const before = e.clientY < r.top + r.height / 2;
+      if (li.classList.contains(before ? 'drop-before' : 'drop-after')) return;
+      clearDropMarks();
+      li.classList.add(before ? 'drop-before' : 'drop-after');
+    });
+    li.addEventListener('drop', e => {
+      if (!dragId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (dragId === t.id) return;
+      const g = currentGroups.find(g => g.items.some(k => k.id === t.id));
+      moveTask(dragId, g, t.id, li.classList.contains('drop-before'));
+    });
+  }
+
+  function attachSlotDrop(el, g) {
+    el.addEventListener('dragover', e => {
+      if (!dragId) return;
+      e.preventDefault();
+      if (el.classList.contains('drop-slot')) return;
+      clearDropMarks();
+      el.classList.add('drop-slot');
+    });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop-slot'); });
+    el.addEventListener('drop', e => {
+      if (!dragId) return;
+      e.preventDefault();
+      moveTask(dragId, g, null, false);
+    });
+  }
+
+  // Move a task into group g: before/after targetId, or to the end when targetId is null.
+  // Landing in a different slot updates the task's time (today) or due date (other tabs).
+  function moveTask(id, g, targetId, before) {
+    const task = state.tasks.find(k => k.id === id);
+    if (!task || !g) return;
+    if (!g.match(task)) {
+      g.assign(task);
+      if (!g.match(task)) { dragId = null; render(); return; }  // 지난/이후 groups only reorder
+    }
+    const list = g.items.filter(k => k.id !== id).sort(byOrder);
+    let idx = targetId ? list.findIndex(k => k.id === targetId) : list.length;
+    if (idx === -1) idx = list.length;
+    else if (targetId && !before) idx += 1;
+    task.order = orderAt(list, idx);
+    dragId = null;
+    save(); render();
+  }
+
+  function visibleActive(all = scopeTasks()) {
+    return all
+      .filter(t => !t.done && (state.filter === 'all' || t.tagId === state.filter))
+      .sort(byOrder);
+  }
+
+  function editor(t) {
+    const wrap = document.createElement('div');
+    wrap.className = 'edit';
+    const input = document.createElement('input');
+    input.className = 'field edit-text'; input.value = t.text; input.maxLength = 200;
+    const sel = document.createElement('select');
+    sel.className = 'field';
+    fillTagSelect(sel, t.tagId);
+    const isDay = t.scope === 'day';
+    const field = isDay ? 'time' : 'due';
+    const due = document.createElement('input');
+    due.type = isDay ? 'time' : 'date'; due.className = 'field';
+    due.value = t[field] || ''; due.title = isDay ? '시작 시각' : '마감일';
+    const end = document.createElement('input');
+    end.type = 'time'; end.className = 'field'; end.value = t.endTime || ''; end.title = '끝 시각';
+    wrap.append(input, sel, due);
+    if (isDay) wrap.append(end);
+
+    let finished = false;
+    const finish = commit => {
+      if (finished) return; finished = true;
+      if (commit) {
+        const v = input.value.trim();
+        if (v) {
+          const dueChanged = (t[field] || '') !== due.value;
+          t.text = v; t.tagId = sel.value; t[field] = due.value;
+          if (isDay) { t.endTime = end.value; normEnd(t); }
+          if (dueChanged && !t.done) placeByDue(t);
+          save();
+        }
+      }
+      editingId = null;
+      render();
+    };
+    const onKey = e => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') finish(false);
+    };
+    input.addEventListener('keydown', onKey);
+    sel.addEventListener('keydown', onKey);
+    due.addEventListener('keydown', onKey);
+    end.addEventListener('keydown', onKey);
+    // Save when focus leaves the whole editor (not when moving between input and select)
+    wrap.addEventListener('focusout', () => setTimeout(() => { if (!wrap.contains(document.activeElement)) finish(true); }, 0));
+    requestAnimationFrame(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
+    return wrap;
+  }
+
+  function renderLists(all = scopeTasks()) {
+    const filtered = state.filter === 'all' ? all : all.filter(t => t.tagId === state.filter);
+    const active = visibleActive(all);
+    const done = filtered.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+
+    const tl = $('timeline');
+    tl.innerHTML = '';
+    currentGroups = buildGroups(state.tab, active);
+    currentGroups.forEach(g => {
+      if (g.extra && !g.always && !g.items.length) return;
+      const slot = document.createElement('div');
+      slot.className = 'slot'
+        + (g.current ? ' current' : '')
+        + (g.past ? ' past' : '')
+        + (g.extra ? ' extra' : '')
+        + ((g.past || g.overdue) && g.items.length ? ' overdue' : '');
+      slot.dataset.key = g.key;
+
+      const lab = document.createElement('div');
+      lab.className = 'slot-label';
+      lab.innerHTML = `<span class="sl-main"></span><span class="sl-sub"></span>`;
+      lab.firstChild.textContent = g.main;
+      lab.lastChild.textContent = g.sub;
+      if (!g.extra || g.key === 'none') {
+        lab.title = '이 칸에 할 일 추가';
+        lab.onclick = () => prefillFromSlot(g);
+      }
+
+      const ul = document.createElement('ul');
+      ul.className = 'slot-items';
+      g.items.forEach(t => ul.appendChild(renderItem(t)));
+      if (!g.extra || g.key === 'none') {
+        ul.addEventListener('click', e => { if (e.target === ul) prefillFromSlot(g); });
+      }
+      attachSlotDrop(ul, g);
+
+      slot.append(lab, ul);
+      slot._group = g;
+      tl.appendChild(slot);
+    });
+    renderRail(tl);
+
+    const dw = $('doneWrap');
+    dw.innerHTML = '';
+    if (done.length) {
+      const head = document.createElement('div');
+      head.className = 'section-head';
+      head.innerHTML = `<span>완료됨 · ${done.length}</span>`;
+      const clear = document.createElement('button');
+      clear.className = 'btn ghost'; clear.textContent = '완료 항목 정리';
+      clear.onclick = () => removeTasks(done.map(t => t.id), `완료 항목 ${done.length}개를 정리했어요`);
+      head.appendChild(clear);
+      const dl = document.createElement('ul');
+      dl.className = 'list';
+      done.forEach(t => dl.appendChild(renderItem(t)));
+      dw.append(head, dl);
+    }
+  }
+
+  function render() {
+    const all = scopeTasks();
+    renderTabs();
+    renderHeader(all);
+    renderChips(all);
+    renderTagPanel();
+    fillTagSelect($('newTag'), state.filter !== 'all' ? state.filter : state.lastTag);
+    syncDueInput();
+    renderEvents();
+    renderLists(all);
+  }
+
+  /* ---------- multi-day events (일정) ---------- */
+  let rangeMode = false;
+  let editingEventId = null;
+  const parseYmd = v => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d); };
+  const dayDiff = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+  const mdOf = v => { const d = parseYmd(v); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const tagColor = id => { const t = tagById(id); return PALETTE[(t ? t.color : 7) % PALETTE.length]; };
+  const eventVisible = ev => state.filter === 'all' || ev.tagId === state.filter;
+
+  // Which events the strip lists: today → ongoing or starting within 7 days; other tabs → overlapping the period
+  function stripEvents() {
+    const today = ymd(lnow());
+    let from = today, to;
+    if (state.tab === 'day') {
+      const d = lnow(); d.setDate(d.getDate() + 7); to = ymd(d);
+    } else {
+      const [s, e] = periodBounds(state.tab);
+      from = ymd(s); to = ymd(new Date(e - 86400000));
+    }
+    return state.events
+      .filter(ev => eventVisible(ev) && ev.start <= to && ev.end >= from)
+      .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  }
+
+  function eventStatus(ev) {
+    const today = ymd(lnow());
+    const len = dayDiff(ev.start, ev.end) + 1;
+    if (today < ev.start) { const n = dayDiff(today, ev.start); return { text: `${n === 1 ? '내일' : 'D-' + n} · ${len}일간`, frac: 0, state: 'upcoming' }; }
+    if (today > ev.end) return { text: '종료', frac: 1, state: 'ended' };
+    const k = dayDiff(ev.start, today) + 1;
+    return { text: len === 1 ? '오늘' : `${k}일차 / ${len}일`, frac: k / len, state: 'ongoing' };
+  }
+
+  function renderEvents() {
+    const wrap = $('events');
+    wrap.innerHTML = '';
+    stripEvents().forEach(ev => wrap.appendChild(ev.id === editingEventId ? eventEditor(ev) : eventRow(ev)));
+  }
+
+  function eventRow(ev) {
+    const st = eventStatus(ev);
+    const row = document.createElement('div');
+    row.className = 'ev' + (st.state === 'ended' ? ' ended' : '');
+    row.title = `${mdOf(ev.start)} – ${mdOf(ev.end)}` + (tagById(ev.tagId) ? ` · ${tagById(ev.tagId).name}` : '') + ' (더블클릭으로 수정)';
+
+    const name = document.createElement('span');
+    name.className = 'ev-name text marked';
+    name.textContent = ev.text;
+    name.style.setProperty('--mark', tagColor(ev.tagId) + '40');
+    name.style.setProperty('--mark-soft', tagColor(ev.tagId) + '14');
+    const s = document.createElement('span');
+    s.className = 'st'; s.textContent = st.text;
+    const mini = document.createElement('div');
+    mini.className = 'mini';
+    mini.innerHTML = `<span style="width:${(st.frac * 100).toFixed(1)}%"></span>`;
+    const del = document.createElement('button');
+    del.className = 'del'; del.title = '일정 삭제'; del.innerHTML = X_SVG;
+    del.onclick = () => removeEvent(ev.id);
+
+    row.append(name, s, mini, del);
+    row.ondblclick = e => { if (!e.target.closest('.del')) { editingEventId = ev.id; renderEvents(); } };
+    return row;
+  }
+
+  function eventEditor(ev) {
+    const row = document.createElement('div');
+    row.className = 'ev editing';
+    const name = document.createElement('input');
+    name.className = 'field ev-text'; name.value = ev.text; name.maxLength = 100;
+    const sel = document.createElement('select');
+    sel.className = 'field'; fillTagSelect(sel, ev.tagId);
+    const s = document.createElement('input');
+    s.type = 'date'; s.className = 'field'; s.value = ev.start;
+    const e = document.createElement('input');
+    e.type = 'date'; e.className = 'field'; e.value = ev.end;
+    row.append(name, sel, s, e);
+
+    let finished = false;
+    const finish = commit => {
+      if (finished) return; finished = true;
+      if (commit && name.value.trim() && s.value) {
+        let a = s.value, b = e.value || s.value;
+        if (b < a) [a, b] = [b, a];
+        Object.assign(ev, { text: name.value.trim(), tagId: sel.value, start: a, end: b });
+        save();
+      }
+      editingEventId = null;
+      render();
+    };
+    const onKey = k => {
+      if (k.key === 'Enter' && !k.isComposing) { k.preventDefault(); finish(true); }
+      if (k.key === 'Escape') finish(false);
+    };
+    [name, sel, s, e].forEach(el => el.addEventListener('keydown', onKey));
+    row.addEventListener('focusout', () => setTimeout(() => { if (!row.contains(document.activeElement)) finish(true); }, 0));
+    requestAnimationFrame(() => name.focus());
+    return row;
+  }
+
+  function openEventEditor(id) {
+    editingEventId = id;
+    renderEvents();
+    $('events').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  // Vertical span bars on the right edge of the week/month/year timeline
+  function renderRail(tl) {
+    tl.style.paddingRight = '';
+    if (state.tab === 'day') return renderDayRail(tl);
+    const slotEls = [...tl.children].filter(el => el._group && el._group.range);
+    if (!slotEls.length) return;
+    const first = slotEls[0]._group.range[0], last = slotEls[slotEls.length - 1]._group.range[1];
+    const evs = state.events
+      .filter(ev => eventVisible(ev) && ev.start <= last && ev.end >= first)
+      .sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end));
+    if (!evs.length) return;
+
+    const idxOf = d => slotEls.findIndex(el => d >= el._group.range[0] && d <= el._group.range[1]);
+    const lanes = [];   // end-slot index of the last bar in each lane
+    const bars = evs.map(ev => {
+      const a = ev.start < first ? 0 : idxOf(ev.start);
+      const b = ev.end > last ? slotEls.length - 1 : idxOf(ev.end);
+      let lane = lanes.findIndex(endIdx => endIdx < a);
+      if (lane === -1) { lane = lanes.length; lanes.push(b); } else lanes[lane] = b;
+      return { ev, a, b, lane };
+    });
+
+    const LANE = 19;
+    tl.style.paddingRight = (lanes.length * LANE + 4) + 'px';
+    const rail = document.createElement('div');
+    rail.className = 'rail';
+    rail.style.width = (lanes.length * LANE + 4) + 'px';
+    bars.forEach(({ ev, a, b, lane }) => {
+      const top = slotEls[a].offsetTop + 3;
+      const bottom = slotEls[b].offsetTop + slotEls[b].offsetHeight - 3;
+      const c = tagColor(ev.tagId);
+      const bar = document.createElement('div');
+      bar.className = 'span' + (ev.start < first ? ' open-top' : '') + (ev.end > last ? ' open-bottom' : '');
+      Object.assign(bar.style, {
+        top: top + 'px', height: Math.max(14, bottom - top) + 'px',
+        right: (lanes.length - 1 - lane) * LANE + 2 + 'px',
+        background: c + '40', color: c,
+      });
+      bar.textContent = ev.text;
+      bar.title = `${ev.text} · ${mdOf(ev.start)} – ${mdOf(ev.end)} (클릭해서 수정)`;
+      bar.onclick = () => openEventEditor(ev.id);
+      rail.appendChild(bar);
+    });
+    tl.appendChild(rail);
+  }
+
+  // today: tasks with a start and end time get a block from start to end, placed to the minute
+  function renderDayRail(tl) {
+    const slotEls = [...tl.children].filter(el => el._group && /^h\d+$/.test(el._group.key));
+    if (slotEls.length !== 24) return;
+    const items = visibleActive()
+      .filter(t => t.time && t.endTime)
+      .map(t => ({ t, a: lmin(t.time), b: lmin(t.endTime) }))
+      .filter(x => x.b > x.a)
+      .sort((x, y) => x.a - y.a || y.b - x.b);
+    if (!items.length) return;
+
+    const lanes = [];
+    items.forEach(x => {
+      let lane = lanes.findIndex(end => end <= x.a);
+      if (lane === -1) { lane = lanes.length; lanes.push(x.b); } else lanes[lane] = x.b;
+      x.lane = lane;
+    });
+    const y = m => {
+      if (m >= 1440) { const el = slotEls[23]; return el.offsetTop + el.offsetHeight; }
+      const el = slotEls[Math.floor(m / 60)];
+      return el.offsetTop + (m % 60) / 60 * el.offsetHeight;
+    };
+    const LANE = 19, n = lanes.length;
+    tl.style.paddingRight = (n * LANE + 4) + 'px';
+    const rail = document.createElement('div');
+    rail.className = 'rail';
+    rail.style.width = (n * LANE + 4) + 'px';
+    const nowM = (() => { const d = lnow(); return d.getHours() * 60 + d.getMinutes(); })();
+    items.forEach(({ t, a, b, lane }) => {
+      const top = y(a) + 1, bottom = y(b) - 1;
+      const c = tagColor(t.tagId);
+      const bar = document.createElement('div');
+      bar.className = 'span block' + (nowM >= a && nowM < b ? ' now' : '');
+      Object.assign(bar.style, {
+        top: top + 'px', height: Math.max(12, bottom - top) + 'px',
+        right: (n - 1 - lane) * LANE + 2 + 'px',
+        background: c + '40', color: c,
+      });
+      bar.textContent = t.text;
+      bar.title = `${t.text} · ${t.time}–${t.endTime} (클릭해서 수정)`;
+      bar.onclick = () => {
+        editingId = t.id; renderLists();
+        const li = document.querySelector(`.item[data-id="${t.id}"]`);
+        if (li) li.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      };
+      rail.appendChild(bar);
+    });
+    tl.appendChild(rail);
+  }
+
+  function addEvent() {
+    const input = $('newText');
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    let a = $('evStart').value || ymd(lnow());
+    let b = $('evEnd').value || a;
+    if (b < a) [a, b] = [b, a];
+    const tagId = $('newTag').value;
+    state.events.push({ id: uid(), text, tagId, start: a, end: b, createdAt: Date.now() });
+    state.lastTag = tagId;
+    input.value = '';
+    $('evStart').value = ''; $('evEnd').value = '';
+    setRangeMode(false);
+    save(); render();
+    input.focus();
+  }
+
+  function removeEvent(id) {
+    snapshot();
+    state.events = state.events.filter(e => e.id !== id);
+    if (editingEventId === id) editingEventId = null;
+    save(); render();
+    showToast('일정을 삭제했어요');
+  }
+
+  function setRangeMode(on) {
+    rangeMode = on;
+    document.querySelector('.composer').classList.toggle('range', on);
+    $('rangeBtn').classList.toggle('on', on);
+    $('newText').placeholder = on ? '일정 이름 (계절학기, 여행 …)' : '할 일을 입력하고 Enter';
+    if (on && !$('evStart').value) $('evStart').value = ymd(lnow());
+  }
+
+  /* ---------- actions ---------- */
+  function addTask() {
+    if (rangeMode) return addEvent();
+    const input = $('newText');
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const tagId = $('newTag').value;
+    const v = $('newDue').value, isDay = state.tab === 'day';
+    const task = {
+      id: uid(), text, tagId, due: isDay ? '' : v, time: isDay ? v : '', endTime: isDay ? $('newEnd').value : '',
+      scope: state.tab, period: periodKey(state.tab),
+      done: false, createdAt: Date.now(), doneAt: null, order: 0,
+    };
+    normEnd(task);
+    placeByDue(task);
+    state.tasks.push(task);
+    state.lastTag = tagId;
+    input.value = '';
+    $('newDue').value = '';
+    $('newEnd').value = ''; $('newEnd').classList.remove('has-value');
+    $('newDue').classList.remove('has-value');
+    save(); render();
+    input.focus();
+  }
+
+  // Composer's when-field: a time on the today tab, a date elsewhere
+  function syncDueInput() {
+    document.querySelector('.composer').classList.toggle('day', state.tab === 'day');
+    const el = $('newDue');
+    const type = state.tab === 'day' ? 'time' : 'date';
+    if (el.type !== type) {
+      el.type = type; el.value = ''; el.classList.remove('has-value');
+      el.title = type === 'time' ? '시각 (선택)' : '마감일 (선택)';
+    }
+  }
+  // Clicking an empty slot (or its label) presets the composer to that slot
+  function prefillFromSlot(g) {
+    if (rangeMode) {
+      if (g.range) { $('evStart').value = g.range[0]; if (!$('evEnd').value || $('evEnd').value < g.range[0]) $('evEnd').value = g.range[1]; }
+      $('newText').focus();
+      return;
+    }
+    syncDueInput();
+    const probe = { scope: state.tab, due: '', time: '' };
+    if (g.key !== 'none') g.assign(probe);
+    const el = $('newDue');
+    el.value = state.tab === 'day' ? probe.time : probe.due;
+    el.classList.toggle('has-value', !!el.value);
+    $('newText').focus();
+  }
+
+  function toggle(id, li) {
+    const t = state.tasks.find(k => k.id === id);
+    if (!t) return;
+    li.classList.add('leaving');
+    setTimeout(() => {
+      t.done = !t.done;
+      t.doneAt = t.done ? Date.now() : null;
+      // A carried-over item completed now belongs to the current period
+      if (t.done) t.period = periodKey(t.scope);
+      save(); render();
+    }, 170);
+  }
+
+  let undoSnapshot = null, toastTimer = null;
+  const snapshot = () => { undoSnapshot = JSON.parse(JSON.stringify({ tasks: state.tasks, events: state.events })); };
+  function showToast(msg) {
+    $('toastMsg').textContent = msg;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').classList.remove('show'); undoSnapshot = null; }, 4000);
+  }
+  function removeTasks(ids, msg) {
+    snapshot();
+    state.tasks = state.tasks.filter(t => !ids.includes(t.id));
+    if (ids.includes(editingId)) editingId = null;
+    save(); render();
+    showToast(msg);
+  }
+  $('undoBtn').onclick = () => {
+    if (undoSnapshot) { state.tasks = undoSnapshot.tasks; state.events = undoSnapshot.events; undoSnapshot = null; save(); render(); }
+    $('toast').classList.remove('show');
+  };
+
+  function addTag() {
+    const input = $('newTagName');
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    if (state.tags.some(t => t.name === name)) { input.select(); return; }
+    const tag = { id: uid(), name, color: newTagColor };
+    state.tags.push(tag);
+    state.lastTag = tag.id;
+    newTagColor = (newTagColor + 1) % PALETTE.length;
+    input.value = '';
+    save(); render();
+    input.focus();
+  }
+
+  /* ---------- events ---------- */
+  $('addBtn').onclick = addTask;
+  $('newText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTask(); } });
+  $('newDue').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTask(); } });
+  $('newDue').addEventListener('input', e => e.target.classList.toggle('has-value', !!e.target.value));
+  $('newEnd').addEventListener('input', e => e.target.classList.toggle('has-value', !!e.target.value));
+  $('newEnd').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTask(); } });
+  $('rangeBtn').onclick = () => { setRangeMode(!rangeMode); $('newText').focus(); };
+  ['evStart', 'evEnd'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addEvent(); } }));
+  $('addTagBtn').onclick = addTag;
+  $('newTagName').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTag(); }
+    if (e.key === 'Escape') { panelOpen = false; render(); }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.altKey && /^[1-4]$/.test(e.key)) {
+      e.preventDefault();
+      state.tab = SCOPES[+e.key - 1].id; editingId = null; save(); render();
+    }
+  });
+  document.addEventListener('click', e => {
+    if (pendingTagDelete && !e.target.closest('.tag-item')) { pendingTagDelete = null; renderTagPanel(); }
+  });
+
+  // Keep in sync if the same file is open in another window
+  window.addEventListener('storage', e => {
+    if (mode === 'local' && e.key === KEY) {
+      state = load();
+      UI_FIELDS.forEach(k => { if (typeof ui[k] === 'string') state[k] = ui[k]; });
+      editingId = null; render();
+    }
+  });
+
+  // Keep the remaining-time bar moving, and fully refresh when the date rolls over
+  // (and re-render when the hour changes so the timeline's "now" slot moves)
+  const tick = () => { const n = lnow(); return ymd(n) + ' ' + n.getHours(); };
+  let lastTick = tick();
+  setInterval(() => {
+    const k = tick();
+    if (k !== lastTick && !editingId && !editingEventId && !dragId) { lastTick = k; render(); }
+    else renderHeader(scopeTasks());
+  }, 30000);
+
+  /* ---------- backup / import ---------- */
+  const safeId = v => (typeof v === 'string' && /^[A-Za-z0-9_~:@+.-]{1,100}$/.test(v) && v !== '.' && v !== '..') ? v : uid();
+
+  function setupDataPanel() {
+    const msg = t => { $('dataMsg').textContent = t; };
+    $('dataBtn').onclick = () => {
+      const open = $('dataPanel').classList.toggle('open');
+      $('dataBtn').classList.toggle('on', open);
+      msg('');
+    };
+    $('exportBtn').onclick = async () => {
+      const json = JSON.stringify({ app: 'desktop-todo', v: 2, tags: state.tags, tasks: state.tasks, events: state.events });
+      try {
+        await navigator.clipboard.writeText(json);
+        msg('복사했어요 · 옮길 곳의 가져오기 칸에 붙여넣으세요');
+      } catch (e) {
+        $('dataText').value = json;
+        $('dataText').select();
+        msg('자동 복사가 막혔어요 · 위 텍스트를 직접 복사해 주세요');
+      }
+    };
+    $('importBtn').onclick = () => {
+      const raw = $('dataText').value.trim();
+      if (!raw) { msg('백업 텍스트를 먼저 붙여넣어 주세요'); return; }
+      let d;
+      try { d = JSON.parse(raw); } catch (e) { msg('백업 텍스트가 아니에요 · 백업 복사로 만든 내용을 그대로 붙여넣어 주세요'); return; }
+      if (!d || !Array.isArray(d.tasks)) { msg('백업 텍스트가 아니에요'); return; }
+      if (!Array.isArray(d.tags)) d.tags = [];
+      if (!d.app && d.tagsV !== 2) migrateTags(d);   // a raw state from an older version of the file
+
+      const tagMap = {};
+      d.tags.forEach(t => {
+        if (!t || typeof t.name !== 'string' || !t.name.trim()) return;
+        const same = state.tags.find(k => k.name === t.name);
+        if (same) { tagMap[t.id] = same.id; return; }
+        const id = state.tags.some(k => k.id === t.id) ? uid() : safeId(t.id);
+        state.tags.push({ id, name: t.name.slice(0, 16), color: Number.isInteger(t.color) ? t.color : 7 });
+        tagMap[t.id] = id;
+      });
+      let n = 0;
+      d.tasks.forEach(t => {
+        if (!t || typeof t.text !== 'string' || state.tasks.some(k => k.id === t.id)) return;
+        const item = normTask({ ...t, id: safeId(t.id), text: t.text.slice(0, 200), tagId: tagMap[t.tagId] || '' });
+        if (!SCOPES.some(sc => sc.id === item.scope)) item.scope = 'day';
+        if (typeof item.period !== 'string') item.period = periodKey(item.scope);
+        item.done = !!item.done;
+        state.tasks.push(item); n++;
+      });
+      (Array.isArray(d.events) ? d.events : []).forEach(e => {
+        if (!e || typeof e.text !== 'string' || typeof e.start !== 'string' || state.events.some(k => k.id === e.id)) return;
+        state.events.push({
+          id: safeId(e.id), text: e.text.slice(0, 100), tagId: tagMap[e.tagId] || '',
+          start: e.start, end: typeof e.end === 'string' ? e.end : e.start, createdAt: e.createdAt || Date.now(),
+        });
+        n++;
+      });
+      save(); render();
+      $('dataText').value = '';
+      msg(n ? `${n}개 항목을 가져왔어요` : '새로 가져올 항목이 없어요 · 이미 있는 항목은 건너뛰어요');
+    };
+  }
+
+  /* ---------- desktop app (installed from the Claude desktop app) ---------- */
+  const windowOptions = pinned => pinned
+    ? { frame: false, alwaysOnTop: true, dragHeight: 0, backgroundColor: '#111213', minWidth: 300, minHeight: 360 }
+    : { backgroundColor: '#111213', minWidth: 300, minHeight: 360 };
+
+  function drawIcon() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+    rr(8, 8, 240, 240, 56); g.fillStyle = '#17181b'; g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#2c2f33'; g.stroke();
+    [['#d98b8b', true], ['#d6b86a', false], ['#8fc08a', false]].forEach(([col, done], i) => {
+      const y = 62 + i * 52;
+      rr(98, y - 4, 108, 36, 9); g.fillStyle = col + '55'; g.fill();
+      rr(52, y, 28, 28, 8); g.lineWidth = 6; g.strokeStyle = '#8b8f94'; g.stroke();
+      if (done) {
+        g.beginPath(); g.moveTo(58, y + 15); g.lineTo(65, y + 22); g.lineTo(76, y + 7);
+        g.strokeStyle = '#e4e5e7'; g.lineWidth = 6; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
+      }
+    });
+    rr(52, 212, 152, 6, 3); g.fillStyle = '#3a3d42'; g.fill();
+    rr(52, 212, 92, 6, 3); g.fillStyle = '#c9cbce'; g.fill();
+    return c.toDataURL('image/png');
+  }
+
+  async function setupDesktop() {
+    if (!window.claude || typeof window.claude.use !== 'function') return;
+    let desktop = null;
+    try { desktop = await window.claude.use('desktop'); } catch (e) {}
+    if (!desktop) return;
+
+    if (desktop.window && desktop.app) {
+      // Running in its own app window
+      desktop.app.dock.setIcon(drawIcon()).catch(() => {});
+      const pinned = !!ui.pinned;
+      document.body.classList.toggle('pinned', pinned);
+      desktop.window.setOptions(windowOptions(pinned)).catch(() => {
+        if (pinned) { ui.pinned = false; saveUI(); document.body.classList.remove('pinned'); }
+      });
+      if (!ui.sized) {
+        desktop.window.place({ pin: 'top_left', width: 420, height: 820 })
+          .then(() => { ui.sized = true; saveUI(); }).catch(() => {});
+      }
+      const pb = $('pinBtn');
+      pb.hidden = false;
+      pb.textContent = pinned ? '고정 해제' : '항상 위';
+      pb.classList.toggle('on', pinned);
+      pb.title = pinned ? '다른 창 위에 고정한 것을 풀어요' : '다른 창 위에 항상 떠 있게 해요 (처음 한 번 권한을 물어봐요)';
+      pb.onclick = async () => {
+        const next = !ui.pinned;
+        ui.pinned = next; saveUI();
+        try {
+          await desktop.window.setOptions(windowOptions(next));   // the window rebuilds and reloads
+        } catch (e) {
+          ui.pinned = !next; saveUI();
+          setStatus(status.state, next ? '항상 위 고정을 켜지 못했어요 · 앱 권한에서 허용해 주세요' : '');
+        }
+      };
+      return;
+    }
+
+    let st = 'unavailable';
+    try { st = await desktop.install.state(); } catch (e) {}
+    const ib = $('installBtn');
+    const show = state => {
+      const canOpen = state === 'installed' && typeof desktop.install.open === 'function';
+      if (state !== 'available' && !canOpen) { ib.hidden = true; return; }
+      ib.hidden = false;
+      ib.textContent = canOpen ? '앱 열기' : '데스크톱 앱으로 설치';
+      ib.onclick = () => desktop.install[canOpen ? 'open' : 'request']()
+        .then(r => { if (r === 'installed') show('installed'); })
+        .catch(() => {});
+    };
+    show(st);
+  }
+
+  setStatus(status.state);
+  render();
+  if (!matchMedia('(hover: none)').matches) $('newText').focus();
+  if (mode !== 'local') startCloud();
+  setupDesktop();
+  setupDataPanel();
+})();
+</script>
+</body>
+</html>
